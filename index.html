@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>스마트 AI 학습 관리 시스템</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Serif:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+
+<style>
+  :root{
+    --bg:#12151B; --surface:#1B2029; --surface-2:#232A35;
+    --accent:#E8A33D; --accent-soft:#C98A2E; --danger:#E85D4A;
+    --ok:#5FAE7A; --text:#EDE8DD; --text-muted:#8890A0; --border:#2A3140;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--text); font-family:'Noto Sans KR', sans-serif;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center;
+  }
+  .topbar{
+    width:100%; max-width:520px; display:flex; justify-content:space-between;
+    align-items:center; padding:20px 20px 0;
+  }
+  .brand{ font-family:'IBM Plex Serif', serif; font-size:16px; font-weight:600; color:var(--text); }
+  .user-info{ font-size:12px; color:var(--accent); display:flex; gap:8px; align-items:center; }
+  .logout-btn{ background:none; border:none; color:var(--text-muted); text-decoration:underline; cursor:pointer; font-size:11px; }
+
+  main{ width:100%; max-width:520px; padding:15px 20px 60px; display:flex; flex-direction:column; align-items:center; flex:1; }
+  .panel{ width:100%; display:flex; flex-direction:column; align-items:center; }
+  .hidden{ display:none !important; }
+
+  /* Navigation Tabs */
+  .nav-tabs{ display:flex; gap:6px; width:100%; max-width:520px; margin-top:10px; padding:0 20px; }
+  .tab-btn{ flex:1; background:var(--surface); border:1px solid var(--border); color:var(--text-muted); padding:10px 4px; border-radius:8px; cursor:pointer; font-size:12px; transition:0.2s; }
+  .tab-btn.active{ background:var(--surface-2); color:var(--accent); border-color:var(--accent); font-weight:600; }
+
+  /* Card Component */
+  .card{ width:100%; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:12px; }
+  .card h3{ margin:0 0 10px; font-size:14px; color:var(--accent); display:flex; justify-content:space-between; align-items:center; }
+  .input-group{ margin-bottom:12px; }
+  .input-group label{ display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px; }
+  .input-group input, .input-group select, .input-group textarea{ width:100%; background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:9px 12px; color:var(--text); font-size:13px; font-family:inherit; }
+  .checkbox-group{ display:flex; gap:12px; font-size:12px; color:var(--text-muted); margin-top:6px; flex-wrap:wrap; }
+
+  .btn{ width:100%; background:var(--accent); color:#221604; border:none; border-radius:10px; padding:11px; font-size:13.5px; font-weight:600; cursor:pointer; }
+  .btn.secondary{ background:var(--surface-2); border:1px solid var(--border); color:var(--text); }
+  
+  /* Camera & Timer */
+  .camera-wrap{ position:relative; width:100%; aspect-ratio:4/3; max-height:160px; background:#000; border-radius:10px; overflow:hidden; margin-bottom:10px; }
+  .camera-wrap video{ width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+  .timer{ font-family:'IBM Plex Mono', monospace; font-size:52px; color:var(--accent); margin:15px 0 5px; }
+  .status-tag{ padding:5px 14px; border-radius:20px; font-size:12px; background:var(--surface-2); color:var(--ok); border:1px solid var(--border); }
+
+  /* Plan & Progress UI */
+  .progress-bar-bg{ width:100%; height:10px; background:var(--surface-2); border-radius:5px; overflow:hidden; margin:8px 0 14px; border:1px solid var(--border); }
+  .progress-bar-fill{ height:100%; background:linear-gradient(90deg, var(--accent-soft), var(--accent)); width:0%; transition:width 0.3s ease; }
+  
+  .plan-item{ display:flex; align-items:center; justify-content:space-between; background:var(--surface-2); border:1px solid var(--border); padding:10px 12px; border-radius:8px; margin-bottom:6px; font-size:13px; }
+  .plan-item.done span{ text-decoration:line-through; color:var(--text-muted); }
+  .plan-item input[type="checkbox"]{ width:16px; height:16px; accent-color:var(--accent); cursor:pointer; }
+  
+  /* Alert Overlay */
+  .alert-overlay{
+    position:fixed; top:0; left:0; width:100vw; height:100vh;
+    background:rgba(18, 21, 27, 0.95); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; padding:30px; z-index:9999; text-align:center;
+  }
+  .alert-overlay.flash-normal{ animation:flashAnim 0.8s infinite; }
+  .alert-overlay.flash-hard{ animation:flashAnimHard 0.3s infinite; }
+  @keyframes flashAnim { 0%,100%{ background:rgba(18,21,27,0.95); } 50%{ background:rgba(232,93,74,0.6); } }
+  @keyframes flashAnimHard { 0%,100%{ background:rgba(0,0,0,0.98); } 50%{ background:rgba(255,0,0,0.9); } }
+
+  .alert-title{ font-family:'IBM Plex Serif'; font-size:24px; color:var(--danger); margin-bottom:8px; }
+  .alert-msg{ font-size:16px; color:var(--text); margin-bottom:20px; line-height:1.4; word-break:keep-all; }
+  .rest-input-box{ display:flex; gap:8px; width:100%; max-width:280px; margin-bottom:12px; }
+
+  /* Dashboard Stats */
+  .grid-2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+  .stat-card{ background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:12px; text-align:center; }
+  .stat-card .val{ font-family:'IBM Plex Mono'; font-size:20px; color:var(--accent); font-weight:600; }
+  .stat-card .lbl{ font-size:11px; color:var(--text-muted); margin-top:3px; }
+
+  #hiddenVideo{ display:none; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="brand">🎓 Smart Study Planner</span>
+  <div id="userDisplay" class="user-info hidden">
+    <span id="userEmail"></span>
+    <button class="logout-btn" id="logoutBtn">로그아웃</button>
+  </div>
+</div>
+
+<div id="navTabs" class="nav-tabs hidden">
+  <button class="tab-btn active" id="tabPlanBtn">📋 계획 관리</button>
+  <button class="tab-btn" id="tabStudyBtn">⏱️ 공부 시작</button>
+  <button class="tab-btn" id="tabReportBtn">📊 리포트 & 일기</button>
+</div>
+
+<main>
+  <div class="app-shell" style="width:100%;">
+
+    <!-- 0. 로그인 패널 -->
+    <section id="authPanel" class="panel">
+      <div class="card" style="margin-top:30px;">
+        <h2 id="authTitle" style="text-align:center; margin-top:0;">학습 관리 시작하기</h2>
+        <div class="input-group">
+          <label>이메일</label>
+          <input type="email" id="authEmail" placeholder="example@email.com">
+        </div>
+        <div class="input-group">
+          <label>비밀번호</label>
+          <input type="password" id="authPassword" placeholder="6자리 이상">
+        </div>
+        <button class="btn" id="authSubmitBtn">로그인하기</button>
+        <div style="text-align:center; font-size:12px; color:var(--text-muted); margin-top:14px; cursor:pointer; text-decoration:underline;" id="authToggleBtn">계정이 없으신가요? 회원가입하기</div>
+      </div>
+    </section>
+
+    <!-- 1. 📋 계획 관리 탭 (메인) -->
+    <section id="planPanel" class="panel hidden">
+      <div class="card">
+        <h3>🔥 연속 공부 달성 <span id="streakCount" style="color:var(--ok);">0일째</span></h3>
+        <p style="font-size:12px; color:var(--text-muted); margin:0;">오늘의 계획을 세우고 빠짐없이 이행해 보세요!</p>
+      </div>
+
+      <div class="card">
+        <h3>
+          <span>오늘의 계획 달성률</span>
+          <span id="progressPercent" style="color:var(--accent);">0%</span>
+        </h3>
+        <div class="progress-bar-bg">
+          <div id="progressBarFill" class="progress-bar-fill"></div>
+        </div>
+
+        <div id="planList"></div>
+
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <input type="text" id="newPlanTitle" placeholder="할 일 입력 (예: 수학 20문제)" style="flex:2; background:var(--surface-2); border:1px solid var(--border); color:#fff; padding:9px; border-radius:6px; font-size:12.5px;">
+          <input type="number" id="newPlanTime" placeholder="목표(분)" style="flex:1; background:var(--surface-2); border:1px solid var(--border); color:#fff; padding:9px; border-radius:6px; font-size:12.5px;">
+          <button class="btn" id="addPlanBtn" style="width:auto; padding:8px 14px;">추가</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ⏱️ 공부 시작 & 환경설정 탭 -->
+    <section id="setupPanel" class="panel hidden">
+      <div class="card">
+        <h3>웹캠 및 AI 환경 점검</h3>
+        <div class="camera-wrap">
+          <video id="cameraPreview" autoplay muted playsinline></video>
+        </div>
+        <button class="btn secondary" id="cameraBtn">카메라 켜기 및 감지 테스트</button>
+      </div>
+
+      <div class="card">
+        <h3>알림 & 자극 세팅</h3>
+        <div class="input-group">
+          <label>😴 졸음 자극 멘트</label>
+          <input type="text" id="sleepText" value="정신차려! 꿈은 누워서 꾸는 게 아니라 실행하는 거야!">
+        </div>
+        <div class="input-group">
+          <label>🚨 딴짓/이탈 자극 멘트</label>
+          <input type="text" id="distractText" value="지금 스마트폰/다른 창 볼 때가 아닙니다! 돌아오세요!">
+        </div>
+      </div>
+
+      <button class="btn" id="startStudyBtn" style="padding:14px; font-size:15px;">⏱️ AI 몰입 공부 시작</button>
+    </section>
+
+    <!-- 2-1. 타이머 화면 -->
+    <section id="studyPanel" class="panel hidden">
+      <div class="timer" id="timerDisplay">00:00:00</div>
+      <div id="aiStatus" class="status-tag">AI 몰입 상태 감지 중···</div>
+      
+      <div style="width:100%; margin-top:30px;">
+        <button class="btn secondary" id="stopBtn" style="border-color:var(--danger); color:var(--danger);">공부 종료 및 결과 저장</button>
+      </div>
+    </section>
+
+    <!-- 3. 📊 리포트 & 학습 일기 탭 -->
+    <section id="reportPanel" class="panel hidden">
+      <div class="card">
+        <h3>📊 오늘의 학습 성과 리포트</h3>
+        <div class="grid-2">
+          <div class="stat-card">
+            <div class="val" id="rptStudyTime">00:00</div>
+            <div class="lbl">총 공부 시간</div>
+          </div>
+          <div class="stat-card">
+            <div class="val" id="rptInterrupts" style="color:var(--danger);">0회</div>
+            <div class="lbl">졸음/딴짓 횟수</div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="stat-card">
+            <div class="val" id="rptPlanPercent" style="color:var(--ok);">0%</div>
+            <div class="lbl">계획 이행률</div>
+          </div>
+          <div class="stat-card">
+            <div class="val" id="rptGrade" style="color:var(--accent);">A</div>
+            <div class="lbl">오늘의 학습 등급</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🤖 AI 종합 학습 피드백</h3>
+        <p id="aiFeedbackText" style="font-size:13px; color:var(--text-muted); line-height:1.5;">학습 데이터 분석 중...</p>
+      </div>
+
+      <div class="card">
+        <h3>📖 오늘의 학습 일기 (회고)</h3>
+        <div class="input-group">
+          <textarea id="journalInput" rows="3" placeholder="오늘 공부하며 느낀 점, 잘한 점, 개선할 점을 기록해보세요."></textarea>
+        </div>
+        <button class="btn secondary" id="saveJournalBtn">일기 저장하기</button>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<!-- 자극 알림 모달 -->
+<div id="alertOverlay" class="alert-overlay hidden">
+  <div class="alert-title" id="alertTitle">🚨 경고 🚨</div>
+  <div class="alert-msg" id="alertMsg">자극 멘트가 표시됩니다.</div>
+
+  <div id="alertChoiceStep1" class="hidden" style="width:100%; max-width:300px;">
+    <button class="btn" id="resumeStudyBtn" style="margin-bottom:10px;">다시 바로 시작하기</button>
+    <div class="rest-input-box">
+      <input type="number" id="restMinutesInput" placeholder="N분" min="1" max="60" style="width:80px; text-align:center; background:var(--surface-2); border:1px solid var(--border); color:#fff; border-radius:8px;">
+      <button class="btn secondary" id="startRestBtn" style="flex:1;">분 쉬기 / 낮잠</button>
+    </div>
+  </div>
+
+  <div id="alertChoiceStep2" class="hidden">
+    <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">쉬는 시간 카운트다운</div>
+    <div id="restTimerDisplay" style="font-family:'IBM Plex Mono'; font-size:38px; color:var(--accent);">00:00</div>
+  </div>
+
+  <div id="alertChoiceStep3" class="hidden" style="width:100%; max-width:300px;">
+    <p style="font-size:12.5px; color:var(--danger); margin-bottom:12px;">★ 쉬는 시간 끝! 화면을 터치하여 공부를 재개하세요! (5분 미반응 시 자동 종료)</p>
+    <button class="btn" id="hardResumeBtn">공부 계속하기</button>
+  </div>
+</div>
+
+<video id="hiddenVideo" autoplay muted playsinline></video>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+  import { 
+    getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged 
+  } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+  import { 
+    getFirestore, doc, getDoc, setDoc, updateDoc, increment, collection, getDocs 
+  } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAL4sOkg_YKbohgdkQafBPcHanh3hhSElQ",
+    authDomain: "study-focus-89248.firebaseapp.com",
+    projectId: "study-focus-89248",
+    storageBucket: "study-focus-89248.firebasestorage.app",
+    messagingSenderId: "308292338100",
+    appId: "1:308292338100:web:59cc78588da6e453e132e1",
+    measurementId: "G-DWBCXBFRC5"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  let currentUser = null;
+  let isSignUpMode = false;
+  let todayPlans = [];
+
+  // 공부 측정을 위한 변수
+  let studySeconds = 0;
+  let studyTimer = null;
+  let isStudying = false;
+  let interruptCount = 0;
+
+  // 오디오 & 타이머
+  let audioCtx = null;
+  let alertOsc = null;
+  let restTimer = null;
+  let restSecondsLeft = 0;
+  let timeout5MinTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function getTodayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+    const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  }
+
+  /* --- 📋 1. 계획 관리 & 이행률 연산 --- */
+  async function loadTodayPlans() {
+    if(!currentUser) return;
+    const today = getTodayStr();
+    const planRef = doc(db, 'users', currentUser.uid, 'plans', today);
+    const snap = await getDoc(planRef);
+
+    if(snap.exists()) {
+      todayPlans = snap.data().items || [];
+    } else {
+      todayPlans = [];
+    }
+    renderPlans();
+  }
+
+  async function savePlansToDB() {
+    if(!currentUser) return;
+    const today = getTodayStr();
+    const planRef = doc(db, 'users', currentUser.uid, 'plans', today);
+    await setDoc(planRef, { items: todayPlans }, { merge: true });
+    calculateProgress();
+  }
+
+  function renderPlans() {
+    const listEl = $('planList');
+    listEl.innerHTML = '';
+
+    if(todayPlans.length === 0) {
+      listEl.innerHTML = `<div style="font-size:12.5px; color:var(--text-muted); text-align:center; padding:15px 0;">등록된 계획이 없습니다. 오늘 할 일을 추가해 보세요!</div>`;
+    }
+
+    todayPlans.forEach((plan, idx) => {
+      const item = document.createElement('div');
+      item.className = `plan-item ${plan.done ? 'done' : ''}`;
+      item.innerHTML = `
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input type="checkbox" ${plan.done ? 'checked' : ''} data-idx="${idx}">
+          <span>${plan.title} (${plan.targetTime}분)</span>
+        </div>
+        <button style="background:none; border:none; color:var(--danger); cursor:pointer; font-size:11px;" data-del="${idx}">삭제</button>
+      `;
+      listEl.appendChild(item);
+    });
+
+    // 이벤트 바인딩
+    listEl.querySelectorAll('input[type="checkbox"]').forEach(ck => {
+      ck.addEventListener('change', (e) => {
+        const i = e.target.dataset.idx;
+        todayPlans[i].done = e.target.checked;
+        savePlansToDB();
+        renderPlans();
+      });
+    });
+
+    listEl.querySelectorAll('button[data-del]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const i = e.target.dataset.del;
+        todayPlans.splice(i, 1);
+        savePlansToDB();
+        renderPlans();
+      });
+    });
+
+    calculateProgress();
+  }
+
+  function calculateProgress() {
+    if(todayPlans.length === 0) {
+      $('progressPercent').textContent = '0%';
+      $('progressBarFill').style.width = '0%';
+      return 0;
+    }
+    const doneCount = todayPlans.filter(p => p.done).length;
+    const percent = Math.round((doneCount / todayPlans.length) * 100);
+    $('progressPercent').textContent = `${percent}%`;
+    $('progressBarFill').style.width = `${percent}%`;
+    return percent;
+  }
+
+  $('addPlanBtn').addEventListener('click', () => {
+    const title = $('newPlanTitle').value.trim();
+    const time = parseInt($('newPlanTime').value) || 30;
+    if(!title) return alert("할 일을 입력하세요.");
+
+    todayPlans.push({ title, targetTime: time, done: false });
+    $('newPlanTitle').value = '';
+    $('newPlanTime').value = '';
+    savePlansToDB();
+    renderPlans();
+  });
+
+  /* --- 🚨 알림 및 제어 --- */
+  function startAlarmSound(isHard = false) {
+    try {
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if(alertOsc) alertOsc.stop();
+      alertOsc = audioCtx.createOscillator();
+      const gainNode = audioCtx.createGain();
+      alertOsc.type = isHard ? 'sawtooth' : 'sine';
+      alertOsc.frequency.setValueAtTime(isHard ? 880 : 440, audioCtx.currentTime);
+      gainNode.gain.setValueAtTime(isHard ? 0.5 : 0.2, audioCtx.currentTime);
+      alertOsc.connect(gainNode); gainNode.connect(audioCtx.destination);
+      alertOsc.start();
+    } catch(e){}
+    if (navigator.vibrate) navigator.vibrate(isHard ? [300, 100, 300] : [200, 200]);
+  }
+
+  function stopAlarmSound() {
+    if(alertOsc) { try { alertOsc.stop(); } catch(e){} alertOsc = null; }
+  }
+
+  function triggerInterruption(type) {
+    if(!isStudying) return;
+    isStudying = false;
+    clearInterval(studyTimer);
+    interruptCount++;
+
+    const isSleep = (type === 'sleep');
+    $('alertTitle').textContent = isSleep ? "😴 졸음 감지!" : "🚨 딴짓/화면 이탈 감지!";
+    $('alertMsg').textContent = isSleep ? $('sleepText').value : $('distractText').value;
+
+    const overlay = $('alertOverlay');
+    overlay.classList.remove('hidden');
+    overlay.classList.add('flash-normal');
+    startAlarmSound(false);
+
+    $('alertChoiceStep1').classList.remove('hidden');
+    $('alertChoiceStep2').classList.add('hidden');
+    $('alertChoiceStep3').classList.add('hidden');
+
+    start5MinTimeout();
+  }
+
+  function start5MinTimeout() {
+    clearTimeout(timeout5MinTimer);
+    timeout5MinTimer = setTimeout(() => {
+      alert("5분 동안 반응이 없어 자동으로 측정을 종료하고 저장합니다.");
+      stopAndSaveSession();
+    }, 5 * 60 * 1000);
+  }
+
+  $('resumeStudyBtn').addEventListener('click', () => { resetAlertState(); resumeStudyTimer(); });
+  
+  $('startRestBtn').addEventListener('click', () => {
+    const mins = parseInt($('restMinutesInput').value);
+    if(!mins || mins <= 0) return alert("쉬는 시간을 설정해 주세요.");
+    stopAlarmSound();
+    $('alertOverlay').classList.remove('flash-normal', 'flash-hard');
+    $('alertChoiceStep1').classList.add('hidden');
+    $('alertChoiceStep2').classList.remove('hidden');
+
+    restSecondsLeft = mins * 60;
+    $('restTimerDisplay').textContent = `${String(mins).padStart(2,'0')}:00`;
+
+    clearInterval(restTimer);
+    restTimer = setInterval(() => {
+      restSecondsLeft--;
+      const m = String(Math.floor(restSecondsLeft / 60)).padStart(2,'0');
+      const s = String(restSecondsLeft % 60).padStart(2,'0');
+      $('restTimerDisplay').textContent = `${m}:${s}`;
+      if(restSecondsLeft <= 0) {
+        clearInterval(restTimer);
+        triggerHardAlarm();
+      }
+    }, 1000);
+  });
+
+  function triggerHardAlarm() {
+    $('alertTitle').textContent = "🔔 휴식 끝!";
+    $('alertMsg').textContent = "지정한 휴식 시간이 끝났습니다. 화면을 터치하여 공부를 시작하세요!";
+    $('alertChoiceStep2').classList.add('hidden');
+    $('alertChoiceStep3').classList.remove('hidden');
+    $('alertOverlay').classList.add('flash-hard');
+    startAlarmSound(true);
+    start5MinTimeout();
+  }
+
+  $('hardResumeBtn').addEventListener('click', () => { resetAlertState(); resumeStudyTimer(); });
+
+  function resetAlertState() {
+    stopAlarmSound();
+    clearTimeout(timeout5MinTimer);
+    clearInterval(restTimer);
+    $('alertOverlay').classList.add('hidden');
+    $('alertOverlay').classList.remove('flash-normal', 'flash-hard');
+  }
+
+  function resumeStudyTimer() {
+    isStudying = true;
+    clearInterval(studyTimer);
+    studyTimer = setInterval(() => {
+      studySeconds++;
+      $('timerDisplay').textContent = fmt(studySeconds);
+    }, 1000);
+  }
+
+  /* --- 👁️ MediaPipe Vision AI --- */
+  let closedFrames = 0;
+  const faceMesh = new FaceMesh({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+  });
+  faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true });
+
+  faceMesh.onResults((results) => {
+    if (!isStudying) return;
+    if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
+      closedFrames++;
+      if (closedFrames > 20) { closedFrames = 0; triggerInterruption('sleep'); }
+      return;
+    }
+    const landmarks = results.multiFaceLandmarks[0];
+    const leftEAR = getEAR(landmarks[33], landmarks[160], landmarks[158], landmarks[133], landmarks[153], landmarks[144]);
+    const rightEAR = getEAR(landmarks[362], landmarks[385], landmarks[387], landmarks[263], landmarks[373], landmarks[380]);
+    if ((leftEAR + rightEAR) / 2.0 < 0.20) {
+      closedFrames++;
+      if (closedFrames > 20) { closedFrames = 0; triggerInterruption('sleep'); }
+    } else { closedFrames = 0; }
+  });
+
+  function getEAR(p1, p2, p3, p4, p5, p6) {
+    const v1 = Math.hypot(p2.x - p6.x, p2.y - p6.y);
+    const v2 = Math.hypot(p3.x - p5.x, p3.y - p5.y);
+    const h = Math.hypot(p1.x - p4.x, p1.y - p4.y);
+    return (v1 + v2) / (2.0 * h);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (isStudying && document.hidden) triggerInterruption('distract');
+  });
+
+  /* --- 🎥 웹캠 & 측정 시작/종료 --- */
+  let mediaStream = null;
+  $('cameraBtn').addEventListener('click', async () => {
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
+      $('cameraPreview').srcObject = mediaStream;
+      $('hiddenVideo').srcObject = mediaStream;
+
+      const camera = new Camera($('hiddenVideo'), {
+        onFrame: async () => { await faceMesh.send({ image: $('hiddenVideo') }); },
+        width: 640, height: 480
+      });
+      camera.start();
+      alert("카메라 및 AI 감지 준비가 완료되었습니다!");
+    } catch(e) { alert("카메라 권한을 확인해주세요."); }
+  });
+
+  $('startStudyBtn').addEventListener('click', () => {
+    studySeconds = 0;
+    interruptCount = 0;
+    showPanel('studyPanel');
+    resumeStudyTimer();
+  });
+
+  $('stopBtn').addEventListener('click', () => {
+    if(confirm("공부를 종료하고 DB에 기록을 저장할까요?")) stopAndSaveSession();
+  });
+
+  async function stopAndSaveSession() {
+    isStudying = false;
+    clearInterval(studyTimer);
+    resetAlertState();
+
+    if(currentUser) {
+      const today = getTodayStr();
+      const logRef = doc(db, 'users', currentUser.uid, 'daily_logs', today);
+      const snap = await getDoc(logRef);
+
+      if(snap.exists()) {
+        await updateDoc(logRef, { totalSec: increment(studySeconds), interrupts: increment(interruptCount) });
+      } else {
+        await setDoc(logRef, { totalSec: studySeconds, interrupts: interruptCount });
+      }
+      alert("오늘의 공부 기록이 데이터베이스에 성공적으로 저장되었습니다!");
+    }
+    showPanel('reportPanel');
+    loadReportData();
+  }
+
+  /* --- 📊 3. 종합 리포트 & 피드백 & 일기 --- */
+  async function loadReportData() {
+    if(!currentUser) return;
+    const today = getTodayStr();
+    const logRef = doc(db, 'users', currentUser.uid, 'daily_logs', today);
+    const snap = await getDoc(logRef);
+
+    let totalSec = 0;
+    let interrupts = 0;
+    if(snap.exists()) {
+      totalSec = snap.data().totalSec || 0;
+      interrupts = snap.data().interrupts || 0;
+    }
+
+    const planPercent = calculateProgress();
+    const mins = Math.floor(totalSec / 60);
+
+    $('rptStudyTime').textContent = fmt(totalSec);
+    $('rptInterrupts').textContent = `${interrupts}회`;
+    $('rptPlanPercent').textContent = `${planPercent}%`;
+
+    // 학습 등급 산출 로직
+    let grade = 'A';
+    if(mins >= 120 && planPercent >= 80 && interrupts <= 3) grade = 'S';
+    else if(mins >= 60 && planPercent >= 50 && interrupts <= 5) grade = 'A';
+    else if(mins >= 30) grade = 'B';
+    else grade = 'C';
+    $('rptGrade').textContent = grade;
+
+    // AI 종합 피드백 생성
+    let fb = `오늘 총 **${mins}분** 동안 몰입하셨고, 계획 이행률은 **${planPercent}%**입니다.<br><br>`;
+    if(grade === 'S') fb += "🌟 **최상위 몰입도!** 계획 달성과 집중력 모두 완벽합니다. 이 페이스를 유지하세요!";
+    else if(grade === 'A') fb += "👍 **훌륭한 성과!** 꾸준한 집중력을 보여주고 계십니다. 딴짓 횟수만 조금 줄여봅시다.";
+    else if(grade === 'B') fb += "💡 **개선 가능!** 공부 시간 대비 졸음/딴짓 비율이 다소 높습니다. 쉬는 시간을 규칙적으로 가져보세요.";
+    else fb += "⚠️ **몰입 필요!** 오늘 목표한 계획에 조금 더 집중해볼까요? 작은 목표부터 하나씩 이행해 보세요.";
+    $('aiFeedbackText').innerHTML = fb;
+
+    // 저장된 일기 불러오기
+    const journalRef = doc(db, 'users', currentUser.uid, 'journals', today);
+    const jSnap = await getDoc(journalRef);
+    if(jSnap.exists()) $('journalInput').value = jSnap.data().text || '';
+  }
+
+  $('saveJournalBtn').addEventListener('click', async () => {
+    if(!currentUser) return;
+    const text = $('journalInput').value.trim();
+    if(!text) return alert("일기 내용을 입력해 주세요.");
+    const today = getTodayStr();
+    await setDoc(doc(db, 'users', currentUser.uid, 'journals', today), { text }, { merge: true });
+    alert("학습 일기가 저장되었습니다!");
+  });
+
+  /* --- 🔥 스트릭(연속 학습) 연산 --- */
+  async function calculateStreak() {
+    if(!currentUser) return;
+    const logsSnap = await getDocs(collection(db, 'users', currentUser.uid, 'daily_logs'));
+    let streak = 0;
+    const dates = [];
+    logsSnap.forEach(d => dates.push(d.id));
+    dates.sort().reverse();
+
+    const today = getTodayStr();
+    let checkDate = new Date();
+
+    for(let i=0; i<30; i++) {
+      const dStr = `${checkDate.getFullYear()}-${String(checkDate.getMonth()+1).padStart(2,'0')}-${String(checkDate.getDate()).padStart(2,'0')}`;
+      if(dates.includes(dStr)) {
+        streak++;
+        checkDate.setDate(checkDate.getDate() - 1);
+      } else {
+        if(i === 0) { // 오늘 아직 안했을 수도 있으니 어제부터 검사
+          checkDate.setDate(checkDate.getDate() - 1);
+          continue;
+        }
+        break;
+      }
+    }
+    $('streakCount').textContent = `${streak}일째🔥`;
+  }
+
+  /* --- 탭 전환 이벤트 --- */
+  $('tabPlanBtn').addEventListener('click', () => { switchTab('tabPlanBtn', 'planPanel'); loadTodayPlans(); calculateStreak(); });
+  $('tabStudyBtn').addEventListener('click', () => switchTab('tabStudyBtn', 'setupPanel'));
+  $('tabReportBtn').addEventListener('click', () => { switchTab('tabReportBtn', 'reportPanel'); loadReportData(); });
+
+  function switchTab(btnId, panelId) {
+    ['tabPlanBtn', 'tabStudyBtn', 'tabReportBtn'].forEach(b => $(b).classList.toggle('active', b === btnId));
+    showPanel(panelId);
+  }
+
+  /* --- Auth 로그인 제어 --- */
+  $('authToggleBtn').addEventListener('click', () => {
+    isSignUpMode = !isSignUpMode;
+    $('authTitle').textContent = isSignUpMode ? '회원가입' : '학습 관리 시작하기';
+    $('authSubmitBtn').textContent = isSignUpMode ? '가입하기' : '로그인하기';
+  });
+
+  $('authSubmitBtn').addEventListener('click', async () => {
+    const email = $('authEmail').value; const password = $('authPassword').value;
+    if(!email || !password) return alert('이메일/비밀번호를 입력하세요.');
+    try {
+      if(isSignUpMode) await createUserWithEmailAndPassword(auth, email, password);
+      else await signInWithEmailAndPassword(auth, email, password);
+    } catch(e) { alert(e.message); }
+  });
+
+  $('logoutBtn').addEventListener('click', () => signOut(auth));
+
+  onAuthStateChanged(auth, (user) => {
+    currentUser = user;
+    if(user) {
+      $('userDisplay').classList.remove('hidden');
+      $('navTabs').classList.remove('hidden');
+      $('userEmail').textContent = user.email.split('@')[0] + '님';
+      switchTab('tabPlanBtn', 'planPanel');
+      loadTodayPlans();
+      calculateStreak();
+    } else {
+      $('userDisplay').classList.add('hidden');
+      $('navTabs').classList.add('hidden');
+      showPanel('authPanel');
+    }
+  });
+
+  function showPanel(id) {
+    ['authPanel', 'planPanel', 'setupPanel', 'studyPanel', 'reportPanel'].forEach(p => {
+      $(p).classList.toggle('hidden', p !== id);
+    });
+  }
+</script>
+
+</body>
+</html>
